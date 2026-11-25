@@ -136,6 +136,12 @@ export default function ResumoFinanceiro({
   const percentualAdmNum = Number(percentualAdm.replace(",", ".")) || 0;
   const percentualTotalAdmTributos = percentualTributosNum + percentualAdmNum;
 
+  const basePercentual = valorTotalFaturado > 0 ? valorTotalFaturado : Number(valorTotalDemanda || 0);
+  const formatarPercentual = (valor: number) => {
+    const pct = basePercentual > 0 ? (valor / basePercentual) * 100 : 0;
+    return `${pct.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
+  };
+
   const totalTributos = Number(valorTotalDemanda || 0) * (percentualTributosNum / 100);
   const totalCustoAdm = Number(valorTotalDemanda || 0) * (percentualAdmNum / 100);
   const totalAdmTributos = totalTributos + totalCustoAdm;
@@ -243,7 +249,7 @@ export default function ResumoFinanceiro({
             <Box sx={{ px: 3, py: 2, display: "flex", flexDirection: "column", gap: 1.5 }}>
               <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 2 }}>
                 <Typography variant="subtitle1" fontWeight={700}>
-                  2. Total de Despesas
+                  2. Total de Despesas ({formatarPercentual(despesasAbs)})
                 </Typography>
                 <Typography variant="h6" color="error.main" fontWeight={700} sx={{ whiteSpace: "nowrap" }}>
                   {formatarNegativo(despesasAbs)}
@@ -264,7 +270,7 @@ export default function ResumoFinanceiro({
                 <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 2 }}>
                   <Box>
                     <Typography variant="body2" color="text.secondary">
-                      Gerenciamento
+                      Gerenciamento ({formatarPercentual(valorGerenciamento)})
                     </Typography>
                     <Typography variant="caption" color="text.disabled">
                       Movimentos com &quot;Gerenciamento&quot; ou &quot;GR&quot;
@@ -277,7 +283,7 @@ export default function ResumoFinanceiro({
 
                 <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 2 }}>
                   <Typography variant="body2" color="text.secondary">
-                    Valor Apoio
+                    Valor Apoio ({formatarPercentual(valorApoioNum)})
                   </Typography>
                   <Typography variant="body2" color="error.main" fontWeight={600} sx={{ whiteSpace: "nowrap" }}>
                     {formatarNegativo(valorApoioNum)}
@@ -286,7 +292,7 @@ export default function ResumoFinanceiro({
 
                 <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 2 }}>
                   <Typography variant="body2" color="text.secondary">
-                    Valor Gestão
+                    Valor Gestão ({formatarPercentual(valorGestaoNum)})
                   </Typography>
                   <Typography variant="body2" color="error.main" fontWeight={600} sx={{ whiteSpace: "nowrap" }}>
                     {formatarNegativo(valorGestaoNum)}
@@ -296,7 +302,7 @@ export default function ResumoFinanceiro({
                 <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 2 }}>
                   <Box>
                     <Typography variant="body2" color="text.secondary">
-                      Demais Despesas
+                      Demais Despesas ({formatarPercentual(demaisDespesas)})
                     </Typography>
                     <Typography variant="caption" color="text.disabled">
                       Total de despesas subtraído dos valores acima
