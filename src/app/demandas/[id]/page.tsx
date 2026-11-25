@@ -470,7 +470,7 @@ export default function EditarDemandaPage() {
       {!["Nova", "Proposta"].includes(demanda.status || "") && role !== "user" && (
         <ResumoFinanceiro
           loadingFinanceiro={loadingFinanceiro} movimentosDemanda={movimentosDemanda}
-          totalDespesas={totalDespesas} valorTotalFaturado={valorTotalFaturado} saldoDemanda={saldoDemanda}
+          totalDespesas={totalDespesas} valorTotalDemanda={valorTotalDemanda} valorTotalFaturado={valorTotalFaturado} saldoDemanda={saldoDemanda}
           ultimaDataAtualizacao={ultimaDataAtualizacao} contasEmAberto={contasEmAberto} totalBoletosEmAberto={totalBoletosEmAberto}
         />
       )}
