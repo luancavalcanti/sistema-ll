@@ -140,10 +140,33 @@ export default function ResumoFinanceiro({
   const totalCustoAdm = Number(valorTotalDemanda || 0) * (percentualAdmNum / 100);
   const totalAdmTributos = totalTributos + totalCustoAdm;
 
-  // Resultado final
-  const resultadoObra = valorTotalFaturado - despesasAbs - totalAdmTributos;
-  const percentualResultado = valorTotalFaturado > 0 ? (resultadoObra / valorTotalFaturado) * 100 : 0;
-  const isResultadoPositivo = resultadoObra >= 0;
+  // Resultados finais: Obra (sem Apoio, Gestão e Gerenciamento) e Geral (englobando tudo)
+  const resultadoApenasObra = valorTotalFaturado - demaisDespesas - totalAdmTributos;
+  const percentualResultadoApenasObra = valorTotalFaturado > 0 ? (resultadoApenasObra / valorTotalFaturado) * 100 : 0;
+  const isResultadoApenasObraPositivo = resultadoApenasObra >= 0;
+
+  const resultadoGeral = valorTotalFaturado - despesasAbs - totalAdmTributos;
+  const percentualResultadoGeral = valorTotalFaturado > 0 ? (resultadoGeral / valorTotalFaturado) * 100 : 0;
+  const isResultadoGeralPositivo = resultadoGeral >= 0;
+
+  const blocosResultado = [
+    {
+      titulo: "Resultado da Obra",
+      subtitulo: "Sem Apoio, Gestão e Gerenciamento",
+      valor: resultadoApenasObra,
+      percentual: percentualResultadoApenasObra,
+      positivo: isResultadoApenasObraPositivo,
+      destaque: false,
+    },
+    {
+      titulo: "Resultado Geral",
+      subtitulo: "Englobando todas as despesas",
+      valor: resultadoGeral,
+      percentual: percentualResultadoGeral,
+      positivo: isResultadoGeralPositivo,
+      destaque: true,
+    },
+  ];
 
   return (
     <Box sx={{ mt: 5, display: "flex", flexDirection: "column", gap: 2 }}>
@@ -339,46 +362,70 @@ export default function ResumoFinanceiro({
               </Box>
             </Box>
 
-            {/* 4. Resultado */}
-            <Box
-              sx={{
-                px: 3,
-                py: 2.5,
-                bgcolor: alpha(isResultadoPositivo ? "#4caf50" : "#f44336", 0.1),
-                borderTop: "2px solid",
-                borderColor: isResultadoPositivo ? "success.main" : "error.main",
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                flexWrap: "wrap",
-                gap: 2,
-              }}
-            >
-              <Box>
-                <Typography variant="subtitle1" fontWeight={800}>
-                  4. Resultado da Obra
-                </Typography>
-                <Typography variant="caption" color="text.secondary">
-                  Total Faturado − Total de Despesas − (Custo ADM + Tributos)
-                </Typography>
-              </Box>
+            <Divider />
 
-              <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
-                <Chip
-                  label={`${percentualResultado.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% do faturado`}
-                  size="small"
-                  color={isResultadoPositivo ? "success" : "error"}
-                  variant="outlined"
-                  sx={{ fontWeight: 700 }}
-                />
-                <Typography
-                  variant="h5"
-                  color={isResultadoPositivo ? "success.main" : "error.main"}
-                  fontWeight={800}
-                  sx={{ whiteSpace: "nowrap" }}
-                >
-                  {formatarMoeda(resultadoObra)}
-                </Typography>
+            {/* 4. Resultado */}
+            <Box sx={{ px: 3, py: 2.5, display: "flex", flexDirection: "column", gap: 2 }}>
+              <Typography variant="subtitle1" fontWeight={800}>
+                4. Resultado
+              </Typography>
+
+              <Box
+                sx={{
+                  display: "grid",
+                  gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" },
+                  gap: 2,
+                }}
+              >
+                {blocosResultado.map((bloco) => {
+                  const corStatus = bloco.positivo ? "success" : "error";
+                  const corHex = bloco.positivo ? "#4caf50" : "#f44336";
+
+                  return (
+                    <Box
+                      key={bloco.titulo}
+                      sx={{
+                        p: 2,
+                        borderRadius: 2,
+                        bgcolor: alpha(corHex, bloco.destaque ? 0.12 : 0.08),
+                        border: bloco.destaque ? "2px solid" : "1px solid",
+                        borderColor: bloco.destaque ? `${corStatus}.main` : alpha(corHex, 0.35),
+                        borderLeft: bloco.destaque ? undefined : `4px solid ${corHex}`,
+                        display: "flex",
+                        flexDirection: "column",
+                        justifyContent: "space-between",
+                        gap: 1.5,
+                      }}
+                    >
+                      <Box>
+                        <Typography variant="subtitle2" fontWeight={800}>
+                          {bloco.titulo}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {bloco.subtitulo}
+                        </Typography>
+                      </Box>
+
+                      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 1 }}>
+                        <Typography
+                          variant="h5"
+                          color={`${corStatus}.main`}
+                          fontWeight={800}
+                          sx={{ whiteSpace: "nowrap" }}
+                        >
+                          {formatarMoeda(bloco.valor)}
+                        </Typography>
+                        <Chip
+                          label={`${bloco.percentual.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% do faturado`}
+                          size="small"
+                          color={corStatus}
+                          variant="outlined"
+                          sx={{ fontWeight: 700 }}
+                        />
+                      </Box>
+                    </Box>
+                  );
+                })}
               </Box>
             </Box>
           </Paper>
