@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Box, Typography, Paper, CircularProgress, List, ListItem, Divider, alpha, IconButton, TextField, InputAdornment } from "@mui/material";
+import { Box, Typography, Paper, CircularProgress, List, ListItem, Divider, alpha, IconButton, TextField, InputAdornment, Chip } from "@mui/material";
 import { Edit as EditIcon, Check as CheckIcon } from "@mui/icons-material";
 
 interface ResumoFinanceiroProps {
@@ -9,22 +9,142 @@ interface ResumoFinanceiroProps {
   valorTotalDemanda?: number;
   valorTotalFaturado: number;
   saldoDemanda: number;
+  valorApoio?: number;
+  valorGestao?: number;
   ultimaDataAtualizacao?: string | null;
   contasEmAberto?: any[];
   totalBoletosEmAberto?: number;
 }
 
-export default function ResumoFinanceiro({ loadingFinanceiro, movimentosDemanda, totalDespesas, valorTotalDemanda = 0, valorTotalFaturado, saldoDemanda, ultimaDataAtualizacao, contasEmAberto = [], totalBoletosEmAberto = 0 }: ResumoFinanceiroProps) {
-  const [percentualAdm, setPercentualAdm] = useState<string>("25,74");
+const formatarMoeda = (valor: number) =>
+  valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+const formatarNegativo = (valor: number) =>
+  formatarMoeda(valor > 0 ? -valor : valor === 0 ? 0 : valor);
+
+const isTextoGerenciamento = (texto?: string | null) => {
+  if (!texto) return false;
+  const normalizado = texto
+    .toString()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  return (
+    normalizado.includes("gerenciamento") ||
+    normalizado.includes("gereciamento") ||
+    /\bgr\b/.test(normalizado)
+  );
+};
+
+interface LinhaPercentualEditavelProps {
+  label: string;
+  percentual: string;
+  editando: boolean;
+  valorCalculado: number;
+  onChangePercentual: (val: string) => void;
+  onToggleEditar: () => void;
+}
+
+function LinhaPercentualEditavel({
+  label,
+  percentual,
+  editando,
+  valorCalculado,
+  onChangePercentual,
+  onToggleEditar,
+}: LinhaPercentualEditavelProps) {
+  return (
+    <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 2 }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap" }}>
+        {editando ? (
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+            <Typography variant="body2" color="text.secondary">
+              {label}:
+            </Typography>
+            <TextField
+              size="small"
+              variant="standard"
+              value={percentual}
+              onChange={(e) => onChangePercentual(e.target.value.replace(/[^0-9.,]/g, ""))}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") onToggleEditar();
+              }}
+              autoFocus
+              sx={{ width: 78 }}
+              InputProps={{
+                endAdornment: <InputAdornment position="end">%</InputAdornment>,
+                sx: { fontSize: "0.85rem", fontWeight: 700 },
+              }}
+            />
+          </Box>
+        ) : (
+          <Typography variant="body2" color="text.secondary">
+            {label} ({percentual || "0"}%)
+          </Typography>
+        )}
+        <IconButton
+          size="small"
+          onClick={onToggleEditar}
+          sx={{ p: 0.25 }}
+          title={editando ? `Confirmar percentual de ${label}` : `Editar percentual de ${label}`}
+        >
+          {editando ? <CheckIcon fontSize="small" color="success" /> : <EditIcon sx={{ fontSize: 14 }} />}
+        </IconButton>
+      </Box>
+
+      <Typography variant="body2" color="error.main" fontWeight={600} sx={{ whiteSpace: "nowrap" }}>
+        {formatarNegativo(valorCalculado)}
+      </Typography>
+    </Box>
+  );
+}
+
+export default function ResumoFinanceiro({
+  loadingFinanceiro,
+  movimentosDemanda,
+  totalDespesas,
+  valorTotalDemanda = 0,
+  valorTotalFaturado,
+  valorApoio = 0,
+  valorGestao = 0,
+  ultimaDataAtualizacao,
+  contasEmAberto = [],
+}: ResumoFinanceiroProps) {
+  const [percentualTributos, setPercentualTributos] = useState<string>("10");
+  const [editandoTributos, setEditandoTributos] = useState(false);
+
+  const [percentualAdm, setPercentualAdm] = useState<string>("25");
   const [editandoAdm, setEditandoAdm] = useState(false);
 
-  const percentualAdmNum = Number(percentualAdm.replace(",", ".")) || 0;
+  // Separação das despesas: Gerenciamento/GR, Apoio, Gestão e Demais Despesas
+  const gerenciamentoMovimentos = movimentosDemanda
+    .filter((m) => Number(m.valor) < 0 && (isTextoGerenciamento(m.observacao) || isTextoGerenciamento(m.descricao)))
+    .reduce((acc, m) => acc + Math.abs(Number(m.valor || 0)), 0);
+
+  const gerenciamentoContas = contasEmAberto
+    .filter((c) => isTextoGerenciamento(c.observacao) || isTextoGerenciamento(c.fornecedor))
+    .reduce((acc, c) => acc + Math.abs(Number(c.valor || 0)), 0);
+
+  const valorGerenciamento = gerenciamentoMovimentos + gerenciamentoContas;
   const despesasAbs = Math.abs(Number(totalDespesas || 0));
-  const totalTributos = Number(valorTotalDemanda || 0) * 0.1;
+  const valorApoioNum = Number(valorApoio || 0);
+  const valorGestaoNum = Number(valorGestao || 0);
+  const demaisDespesas = despesasAbs - valorGerenciamento - valorApoioNum - valorGestaoNum;
+
+  // Cálculo de Custo ADM + Tributos sobre o Valor Total da Obra
+  const percentualTributosNum = Number(percentualTributos.replace(",", ".")) || 0;
+  const percentualAdmNum = Number(percentualAdm.replace(",", ".")) || 0;
+  const percentualTotalAdmTributos = percentualTributosNum + percentualAdmNum;
+
+  const totalTributos = Number(valorTotalDemanda || 0) * (percentualTributosNum / 100);
   const totalCustoAdm = Number(valorTotalDemanda || 0) * (percentualAdmNum / 100);
-  const resultadoObra = valorTotalFaturado - despesasAbs - totalTributos - totalCustoAdm;
+  const totalAdmTributos = totalTributos + totalCustoAdm;
+
+  // Resultado final
+  const resultadoObra = valorTotalFaturado - despesasAbs - totalAdmTributos;
   const percentualResultado = valorTotalFaturado > 0 ? (resultadoObra / valorTotalFaturado) * 100 : 0;
   const isResultadoPositivo = resultadoObra >= 0;
+
   return (
     <Box sx={{ mt: 5, display: "flex", flexDirection: "column", gap: 2 }}>
       <Box>
@@ -47,84 +167,221 @@ export default function ResumoFinanceiro({ loadingFinanceiro, movimentosDemanda,
         </Paper>
       ) : (
         <>
-          <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap" }}>
-            <Paper sx={{ p: 2, flex: 1, minWidth: "150px", borderLeft: "5px solid #f44336", borderRadius: 2 }}>
-              <Typography variant="caption" color="text.secondary" fontWeight="bold" textTransform="uppercase">Total de Despesas</Typography>
-              <Typography variant="h6" color="error.main" fontWeight="600">
-                {(despesasAbs > 0 ? -despesasAbs : 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
-              </Typography>
-            </Paper>
-
-            <Paper sx={{ p: 2, flex: 1, minWidth: "150px", borderLeft: "5px solid #f44336", borderRadius: 2 }}>
-              <Typography variant="caption" color="text.secondary" fontWeight="bold" textTransform="uppercase">Tributos (10%)</Typography>
-              <Typography variant="h6" color="error.main" fontWeight="600">
-                {(totalTributos > 0 ? -totalTributos : 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
-              </Typography>
-            </Paper>
-
-            <Paper sx={{ p: 2, flex: 1, minWidth: "170px", borderLeft: "5px solid #f44336", borderRadius: 2 }}>
-              <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 0.5 }}>
-                {editandoAdm ? (
-                  <TextField
-                    size="small"
-                    variant="standard"
-                    value={percentualAdm}
-                    onChange={(e) => setPercentualAdm(e.target.value.replace(/[^0-9.,]/g, ""))}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") setEditandoAdm(false);
-                    }}
-                    autoFocus
-                    sx={{ width: 90 }}
-                    InputProps={{
-                      endAdornment: <InputAdornment position="end">%</InputAdornment>,
-                      sx: { fontSize: "0.75rem", fontWeight: 700 },
-                    }}
-                  />
-                ) : (
-                  <Typography variant="caption" color="text.secondary" fontWeight="bold" textTransform="uppercase">
-                    Custo ADM ({percentualAdm || "0"}%)
-                  </Typography>
-                )}
-                <IconButton
-                  size="small"
-                  onClick={() => setEditandoAdm((prev) => !prev)}
-                  sx={{ p: 0.25 }}
-                  title={editandoAdm ? "Confirmar percentual" : "Editar percentual de Custo ADM"}
-                >
-                  {editandoAdm ? <CheckIcon fontSize="small" color="success" /> : <EditIcon sx={{ fontSize: 15 }} />}
-                </IconButton>
-              </Box>
-              <Typography variant="h6" color="error.main" fontWeight="600">
-                {(totalCustoAdm > 0 ? -totalCustoAdm : 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
-              </Typography>
-            </Paper>
-
-            <Paper sx={{ p: 2, flex: 1, minWidth: "150px", borderLeft: "5px solid #2196f3", borderRadius: 2 }}>
-              <Typography variant="caption" color="text.secondary" fontWeight="bold" textTransform="uppercase">Total Faturado</Typography>
-              <Typography variant="h6" color="primary.main" fontWeight="600">
-                {valorTotalFaturado.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
-              </Typography>
-            </Paper>
-
-            <Paper
+          <Paper
+            elevation={0}
+            sx={{
+              borderRadius: 3,
+              border: "1px solid",
+              borderColor: "divider",
+              overflow: "hidden",
+            }}
+          >
+            {/* Cabeçalho do Demonstrativo */}
+            <Box
               sx={{
-                p: 2,
-                flex: 1,
-                minWidth: "180px",
-                borderLeft: `5px solid ${isResultadoPositivo ? "#4caf50" : "#f44336"}`,
-                borderRadius: 2,
-                bgcolor: alpha(isResultadoPositivo ? "#4caf50" : "#f44336", 0.08),
+                px: 3,
+                py: 1.5,
+                bgcolor: "action.hover",
+                borderBottom: "1px solid",
+                borderColor: "divider",
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: 1,
               }}
             >
-              <Typography variant="caption" color="text.secondary" fontWeight="bold" textTransform="uppercase">Resultado da Obra</Typography>
-              <Typography variant="h6" color={isResultadoPositivo ? "success.main" : "error.main"} fontWeight="700">
-                {resultadoObra.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+              <Typography variant="subtitle2" fontWeight={700} textTransform="uppercase" color="text.secondary">
+                Demonstrativo de Resultado
               </Typography>
-              <Typography variant="caption" color={isResultadoPositivo ? "success.main" : "error.main"} fontWeight="700">
-                {percentualResultado.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% do faturado
+              <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                Valor da Obra: <strong>{formatarMoeda(Number(valorTotalDemanda || 0))}</strong>
               </Typography>
-            </Paper>
-          </Box>
+            </Box>
+
+            {/* 1. Total Faturado */}
+            <Box sx={{ px: 3, py: 2, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 2 }}>
+              <Box>
+                <Typography variant="subtitle1" fontWeight={700}>
+                  1. Total Faturado
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  Soma das notas fiscais emitidas na demanda
+                </Typography>
+              </Box>
+              <Typography variant="h6" color="primary.main" fontWeight={700} sx={{ whiteSpace: "nowrap" }}>
+                {formatarMoeda(valorTotalFaturado)}
+              </Typography>
+            </Box>
+
+            <Divider />
+
+            {/* 2. Total de Despesas com detalhamento */}
+            <Box sx={{ px: 3, py: 2, display: "flex", flexDirection: "column", gap: 1.5 }}>
+              <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 2 }}>
+                <Typography variant="subtitle1" fontWeight={700}>
+                  2. Total de Despesas
+                </Typography>
+                <Typography variant="h6" color="error.main" fontWeight={700} sx={{ whiteSpace: "nowrap" }}>
+                  {formatarNegativo(despesasAbs)}
+                </Typography>
+              </Box>
+
+              <Box
+                sx={{
+                  ml: 1,
+                  pl: 2,
+                  borderLeft: "2px solid",
+                  borderColor: "divider",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 1,
+                }}
+              >
+                <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 2 }}>
+                  <Box>
+                    <Typography variant="body2" color="text.secondary">
+                      Gerenciamento
+                    </Typography>
+                    <Typography variant="caption" color="text.disabled">
+                      Movimentos com &quot;Gerenciamento&quot; ou &quot;GR&quot;
+                    </Typography>
+                  </Box>
+                  <Typography variant="body2" color="error.main" fontWeight={600} sx={{ whiteSpace: "nowrap" }}>
+                    {formatarNegativo(valorGerenciamento)}
+                  </Typography>
+                </Box>
+
+                <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 2 }}>
+                  <Typography variant="body2" color="text.secondary">
+                    Valor Apoio
+                  </Typography>
+                  <Typography variant="body2" color="error.main" fontWeight={600} sx={{ whiteSpace: "nowrap" }}>
+                    {formatarNegativo(valorApoioNum)}
+                  </Typography>
+                </Box>
+
+                <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 2 }}>
+                  <Typography variant="body2" color="text.secondary">
+                    Valor Gestão
+                  </Typography>
+                  <Typography variant="body2" color="error.main" fontWeight={600} sx={{ whiteSpace: "nowrap" }}>
+                    {formatarNegativo(valorGestaoNum)}
+                  </Typography>
+                </Box>
+
+                <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 2 }}>
+                  <Box>
+                    <Typography variant="body2" color="text.secondary">
+                      Demais Despesas
+                    </Typography>
+                    <Typography variant="caption" color="text.disabled">
+                      Total de despesas subtraído dos valores acima
+                    </Typography>
+                  </Box>
+                  <Typography
+                    variant="body2"
+                    color={demaisDespesas < 0 ? "success.main" : "error.main"}
+                    fontWeight={600}
+                    sx={{ whiteSpace: "nowrap" }}
+                  >
+                    {demaisDespesas === 0
+                      ? formatarMoeda(0)
+                      : demaisDespesas > 0
+                        ? formatarMoeda(-demaisDespesas)
+                        : formatarMoeda(Math.abs(demaisDespesas))}
+                  </Typography>
+                </Box>
+              </Box>
+            </Box>
+
+            <Divider />
+
+            {/* 3. Custo ADM + Tributos */}
+            <Box sx={{ px: 3, py: 2, display: "flex", flexDirection: "column", gap: 1.5 }}>
+              <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 2 }}>
+                <Typography variant="subtitle1" fontWeight={700}>
+                  3. Custo ADM + Tributos ({percentualTotalAdmTributos.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%)
+                </Typography>
+                <Typography variant="h6" color="error.main" fontWeight={700} sx={{ whiteSpace: "nowrap" }}>
+                  {formatarNegativo(totalAdmTributos)}
+                </Typography>
+              </Box>
+
+              <Box
+                sx={{
+                  ml: 1,
+                  pl: 2,
+                  borderLeft: "2px solid",
+                  borderColor: "divider",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 1,
+                }}
+              >
+                <LinhaPercentualEditavel
+                  label="Tributos"
+                  percentual={percentualTributos}
+                  editando={editandoTributos}
+                  valorCalculado={totalTributos}
+                  onChangePercentual={setPercentualTributos}
+                  onToggleEditar={() => setEditandoTributos((prev) => !prev)}
+                />
+
+                <LinhaPercentualEditavel
+                  label="Custo ADM"
+                  percentual={percentualAdm}
+                  editando={editandoAdm}
+                  valorCalculado={totalCustoAdm}
+                  onChangePercentual={setPercentualAdm}
+                  onToggleEditar={() => setEditandoAdm((prev) => !prev)}
+                />
+              </Box>
+            </Box>
+
+            {/* 4. Resultado */}
+            <Box
+              sx={{
+                px: 3,
+                py: 2.5,
+                bgcolor: alpha(isResultadoPositivo ? "#4caf50" : "#f44336", 0.1),
+                borderTop: "2px solid",
+                borderColor: isResultadoPositivo ? "success.main" : "error.main",
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: 2,
+              }}
+            >
+              <Box>
+                <Typography variant="subtitle1" fontWeight={800}>
+                  4. Resultado da Obra
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  Total Faturado − Total de Despesas − (Custo ADM + Tributos)
+                </Typography>
+              </Box>
+
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
+                <Chip
+                  label={`${percentualResultado.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% do faturado`}
+                  size="small"
+                  color={isResultadoPositivo ? "success" : "error"}
+                  variant="outlined"
+                  sx={{ fontWeight: 700 }}
+                />
+                <Typography
+                  variant="h5"
+                  color={isResultadoPositivo ? "success.main" : "error.main"}
+                  fontWeight={800}
+                  sx={{ whiteSpace: "nowrap" }}
+                >
+                  {formatarMoeda(resultadoObra)}
+                </Typography>
+              </Box>
+            </Box>
+          </Paper>
 
           {contasEmAberto.length > 0 && (
             <>

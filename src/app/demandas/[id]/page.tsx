@@ -471,6 +471,7 @@ export default function EditarDemandaPage() {
         <ResumoFinanceiro
           loadingFinanceiro={loadingFinanceiro} movimentosDemanda={movimentosDemanda}
           totalDespesas={totalDespesas} valorTotalDemanda={valorTotalDemanda} valorTotalFaturado={valorTotalFaturado} saldoDemanda={saldoDemanda}
+          valorApoio={Number(demanda.apoio) || 0} valorGestao={Number(demanda.gestao) || 0}
           ultimaDataAtualizacao={ultimaDataAtualizacao} contasEmAberto={contasEmAberto} totalBoletosEmAberto={totalBoletosEmAberto}
         />
       )}
