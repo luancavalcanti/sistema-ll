@@ -24,6 +24,7 @@ import ResultadoChart from "@/components/dashboard/ResultadoChart";
 import { buscarDemandas } from "@/services/demandasService";
 import { buscarTodasNotasFiscais } from "@/services/faturamentosService";
 import { buscarRegrasOcultacao, buscarTodosMovimentos } from "@/services/movimentosService";
+import { buscarContasAPagar } from "@/services/contasService";
 import { STATUS_CONFIG } from "@/types/demanda";
 import { alpha } from "@mui/material";
 
@@ -47,7 +48,8 @@ export default function NovoDashboardPage() {
 
   // Listas Rápidas
   const [topDemandasFaturar, setTopDemandasFaturar] = useState<any[]>([]);
-  const [ultimosMovimentos, setUltimosMovimentos] = useState<any[]>([]);
+  const [boletosVencendo, setBoletosVencendo] = useState<any[]>([]);
+  const [notasAguardandoCredito, setNotasAguardandoCredito] = useState<any[]>([]);
 
   useEffect(() => {
     if (!user || !role) return;
@@ -71,7 +73,35 @@ export default function NovoDashboardPage() {
         if (role === "admin" || role === "consulta") {
           faturamentos = await buscarTodasNotasFiscais();
           movimentos = await buscarTodosMovimentos();
-          regrasOcultacao = await buscarRegrasOcultacao(); 
+          regrasOcultacao = await buscarRegrasOcultacao();
+
+          const contas = await buscarContasAPagar();
+          const hoje = new Date();
+          const amanha = new Date(hoje);
+          amanha.setDate(hoje.getDate() + 1);
+          const toISO = (d: Date) =>
+            `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+          const hojeStr = toISO(hoje);
+          const amanhaStr = toISO(amanha);
+
+          const boletosFiltrados = contas
+            .filter(
+              (c) =>
+                c.status === "Pendente" &&
+                (c.data_vencimento === hojeStr || c.data_vencimento === amanhaStr)
+            )
+            .sort((a, b) => a.data_vencimento.localeCompare(b.data_vencimento));
+          setBoletosVencendo(boletosFiltrados);
+
+          const notasPendentes = faturamentos
+            .filter(
+              (f) =>
+                !f.cancelada &&
+                Number(f.valor_fat || 0) > 0 &&
+                Number(f.valor_cred || 0) === 0
+            )
+            .sort((a, b) => String(a.data_fat || "").localeCompare(String(b.data_fat || "")));
+          setNotasAguardandoCredito(notasPendentes);
         } else if (role === "user") {
           const allFats = await buscarTodasNotasFiscais();
           const allMovs = await buscarTodosMovimentos();
@@ -160,7 +190,6 @@ export default function NovoDashboardPage() {
         const demandasAtivas = demandas.filter(d => ["Aprovada", "Em Andamento"].includes(d.status)).length;
 
         // 5. Últimos Movimentos (já vem ordenado decrescente do banco)
-        setUltimosMovimentos(movimentosValidos.slice(0, 5));
 
 
         // --- GRÁFICOS (12 Meses) ---
@@ -286,8 +315,9 @@ export default function NovoDashboardPage() {
 
       {/* LINHA 2: Listas de Ação Rápida */}
       <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(12, 1fr)', gap: 3 }}>
-        {/* Top Demandas para Faturar */}
+        {/* Quadro 1: Boletos com vencimento hoje e amanhã (Admin/Consulta) ou Demandas em destaque (User) */}
         <Box sx={{ gridColumn: { xs: 'span 12', md: role === "user" ? 'span 12' : 'span 6' } }}>
+          {role === "user" ? (
             <Paper sx={{ p: 3, borderRadius: 3, height: "100%", border: "1px solid", borderColor: "divider", boxShadow: "0 4px 20px rgba(0,0,0,0.03)" }}>
               <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 1, mb: 2 }}>
                 <Typography variant="h6" fontWeight="bold" color="primary">Demandas em destaque</Typography>
@@ -359,57 +389,139 @@ export default function NovoDashboardPage() {
                 </List>
               )}
             </Paper>
-          </Box>
+          ) : (
+            <Paper sx={{ p: 3, borderRadius: 3, height: "100%", border: "1px solid", borderColor: "divider", boxShadow: "0 4px 20px rgba(0,0,0,0.03)" }}>
+              <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 1, mb: 2 }}>
+                <Typography variant="h6" fontWeight="bold" color="primary">Boletos a Vencer (Hoje e Amanhã)</Typography>
+                {role === "admin" && (
+                  <Button size="small" onClick={() => router.push("/contas-a-pagar")}>Ver Contas a Pagar</Button>
+                )}
+              </Box>
+              <Divider sx={{ mb: 2 }} />
+              
+              {boletosVencendo.length === 0 ? (
+                <Typography color="text.secondary" textAlign="center" py={4}>Nenhum boleto pendente com vencimento hoje ou amanhã.</Typography>
+              ) : (
+                <List disablePadding>
+                  {boletosVencendo.map((b, idx) => {
+                    const hoje = new Date();
+                    const hojeStr = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}`;
+                    const venceHoje = b.data_vencimento === hojeStr;
+                    return (
+                      <ListItem 
+                        key={b.id} 
+                        disableGutters 
+                        sx={{ 
+                          display: 'flex',
+                          flexWrap: 'wrap',
+                          borderBottom: idx === boletosVencendo.length - 1 ? "none" : "1px solid",
+                          borderColor: "divider", 
+                          py: 1.5 
+                        }}
+                      >
+                        <ListItemIcon sx={{ minWidth: 40 }}>
+                          <Avatar sx={{ bgcolor: venceHoje ? "error.light" : "warning.light", width: 32, height: 32 }}>
+                            <MoneyIcon fontSize="small" />
+                          </Avatar>
+                        </ListItemIcon>
+                        <ListItemText 
+                          primary={<Typography variant="subtitle2" fontWeight="bold" noWrap>{b.fornecedor}</Typography>}
+                          secondaryTypographyProps={{ component: 'div' }}
+                          secondary={
+                            <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, mt: 0.5 }}>
+                              <Chip 
+                                label={venceHoje ? "Vence Hoje" : "Vence Amanhã"} 
+                                size="small" 
+                                color={venceHoje ? "error" : "warning"}
+                                sx={{ height: 20, fontSize: '0.65rem', fontWeight: 'bold' }} 
+                              />
+                              {b.observacao && (
+                                <Typography variant="caption" color="text.secondary" noWrap>
+                                  {b.observacao}
+                                </Typography>
+                              )}
+                            </Box>
+                          }
+                        />
+                        <Box 
+                          sx={{ 
+                            textAlign: { xs: "left", sm: "right" }, 
+                            display: "flex", 
+                            alignItems: "center", 
+                            ml: { xs: 7, sm: 'auto' }, 
+                            mt: { xs: 1, sm: 0 },
+                            width: { xs: 'calc(100% - 56px)', sm: 'auto' },
+                            justifyContent: { xs: 'flex-start', sm: 'flex-end' } 
+                          }}
+                        >
+                          <Typography variant="body2" fontWeight="bold" color="error.main">
+                            {formatarMoeda(Number(b.valor || 0))}
+                          </Typography>
+                        </Box>
+                      </ListItem>
+                    );
+                  })}
+                </List>
+              )}
+            </Paper>
+          )}
+        </Box>
 
-          {/* Últimos Movimentos */}
+        {/* Quadro 2: Notas Fiscais Aguardando Crédito */}
         {role !== "user" && (
           <Box sx={{ gridColumn: { xs: 'span 12', md: 'span 6' } }}>
             <Paper sx={{ p: 3, borderRadius: 3, height: "100%", border: "1px solid", borderColor: "divider", boxShadow: "0 4px 20px rgba(0,0,0,0.03)" }}>
               <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 1, mb: 2 }}>
-                <Typography variant="h6" fontWeight="bold" color="primary">Últimas Movimentações</Typography>
-                <Button size="small" onClick={() => router.push("/movimento")}>Ver Extrato Completo</Button>
+                <Typography variant="h6" fontWeight="bold" color="primary">Notas Fiscais Aguardando Crédito</Typography>
+                <Button size="small" onClick={() => router.push("/notas-fiscais")}>Ver Notas Fiscais</Button>
               </Box>
               <Divider sx={{ mb: 2 }} />
               
-              {ultimosMovimentos.length === 0 ? (
-                <Typography color="text.secondary" textAlign="center" py={4}>Nenhuma movimentação recente registrada.</Typography>
+              {notasAguardandoCredito.length === 0 ? (
+                <Typography color="text.secondary" textAlign="center" py={4}>Nenhuma nota fiscal aguardando crédito!</Typography>
               ) : (
                 <List disablePadding>
-                  {ultimosMovimentos.map((m, idx) => (
+                  {notasAguardandoCredito.map((nf, idx) => (
                     <ListItem 
-                      key={m.id} 
+                      key={nf.id || `${nf.nota_fiscal}-${idx}`} 
                       disableGutters 
                       sx={{ 
                         display: 'flex',
                         flexWrap: 'wrap',
-                        borderBottom: idx === ultimosMovimentos.length - 1 ? "none" : "1px solid",
+                        borderBottom: idx === notasAguardandoCredito.length - 1 ? "none" : "1px solid",
                         borderColor: "divider", 
                         py: 1.5 
                       }}
                     >
                       <ListItemIcon sx={{ minWidth: 40 }}>
-                        <Avatar sx={{ bgcolor: m.valor >= 0 ? "success.light" : "error.light", width: 32, height: 32 }}>
-                          {m.valor >= 0 ? <TrendingUpIcon fontSize="small" /> : <TrendingDownIcon fontSize="small" />}
+                        <Avatar sx={{ bgcolor: "warning.light", width: 32, height: 32 }}>
+                          <ReceiptIcon fontSize="small" />
                         </Avatar>
                       </ListItemIcon>
                       <ListItemText 
-                        primary={<Typography variant="subtitle2" fontWeight="bold" noWrap>{m.observacao || m.descricao}</Typography>}
-                        secondary={<Typography variant="caption" color="text.secondary">{m.data ? m.data.split("-").reverse().join("/") : ""} • {m.banco}</Typography>}
+                        primary={<Typography variant="subtitle2" fontWeight="bold">NF {nf.nota_fiscal || "---"} • Demanda {nf.demandaId || "---"}</Typography>}
+                        secondary={<Typography variant="caption" color="text.secondary">Emitida em: {nf.data_fat ? String(nf.data_fat).split("-").reverse().join("/") : "S/D"}</Typography>}
                       />
                       <Box 
                         sx={{ 
                           textAlign: { xs: "left", sm: "right" }, 
                           display: "flex", 
                           alignItems: "center", 
+                          gap: 1,
                           ml: { xs: 7, sm: 'auto' }, 
                           mt: { xs: 1, sm: 0 },
                           width: { xs: 'calc(100% - 56px)', sm: 'auto' },
-                          justifyContent: { xs: 'flex-start', sm: 'flex-end' } 
+                          justifyContent: { xs: 'space-between', sm: 'flex-end' } 
                         }}
                       >
-                        <Typography variant="body2" fontWeight="bold" color={m.valor >= 0 ? "success.main" : "error.main"}>
-                          {formatarMoeda(m.valor)}
+                        <Typography variant="body2" fontWeight="bold" color="warning.main">
+                          {formatarMoeda(Number(nf.valor_fat || 0))}
                         </Typography>
+                        {role === "admin" && nf.demandaId && (
+                          <IconButton size="small" color="primary" onClick={() => router.push(`/demandas/${nf.demandaId}`)}>
+                            <ArrowForwardIcon fontSize="small" />
+                          </IconButton>
+                        )}
                       </Box>
                     </ListItem>
                   ))}
