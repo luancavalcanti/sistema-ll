@@ -80,21 +80,21 @@ export default function Faturamento({
   // [49]     (1)  Dígito Verificador (Módulo 11)
   const extrairDadosChaveNFSe = (valorBruto: string) => {
     const semPrefixo = valorBruto.trim().replace(/^NFS/i, "");
-    const apenasDigitos = semPrefixo.replace(/\D/g, "");
+    const chaveLimpa = semPrefixo.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
 
-    if (apenasDigitos.length !== 50) return null;
+    if (chaveLimpa.length !== 50) return null;
 
-    const numeroNFBruto = apenasDigitos.slice(23, 36);
+    const numeroNFBruto = chaveLimpa.slice(23, 36);
     const numeroNF = numeroNFBruto.replace(/^0+/, "") || "0";
 
-    const aamm = apenasDigitos.slice(36, 40);
+    const aamm = chaveLimpa.slice(36, 40);
     const ano = `20${aamm.slice(0, 2)}`;
     const mes = aamm.slice(2, 4);
     const mesNum = Number(mes);
     const anoMesValido = mesNum >= 1 && mesNum <= 12 ? `${ano}-${mes}` : null;
 
     return {
-      chaveLimpa: apenasDigitos,
+      chaveLimpa,
       numeroNF,
       anoMes: anoMesValido,
     };
